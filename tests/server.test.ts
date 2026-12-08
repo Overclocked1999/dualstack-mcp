@@ -50,6 +50,14 @@ describe("MCP server", () => {
     expect(r.isError).toBe(true);
   });
 
+  it("offers prompts that guide the model to the right tools", async () => {
+    const client = await connect();
+    const { prompts } = await client.listPrompts();
+    expect(prompts.map((p) => p.name).sort()).toEqual(["audit-site", "check-email-setup", "ipv6-readiness"]);
+    const p = await client.getPrompt({ name: "audit-site", arguments: { host: "example.com" } });
+    expect((p.messages[0]!.content as { text: string }).text).toMatch(/site_audit on example\.com/);
+  });
+
   it("reports the package version", () => {
     const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
     expect(VERSION).toBe(pkg.version);

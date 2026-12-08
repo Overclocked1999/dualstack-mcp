@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- MCP prompts: `audit-site`, `check-email-setup` and `ipv6-readiness` give clients one-click starting points that use the right tools
+- `http_headers_audit` reports HTTP/3 support (Alt-Svc) and a valid, unexpired `security.txt` (RFC 9116)
+
 ## 0.2.0
 
 - New `site_audit` tool: one call runs reachability, TLS, headers, email and CAA checks and returns an overall grade with the top fixes

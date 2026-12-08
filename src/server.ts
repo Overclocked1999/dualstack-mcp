@@ -124,5 +124,54 @@ export function createServer(cfg: Config): McpServer {
     (args) => run(() => siteAudit(args, cfg), formatAudit),
   );
 
+  const userText = (text: string) => ({ messages: [{ role: "user" as const, content: { type: "text" as const, text } }] });
+
+  server.registerPrompt(
+    "audit-site",
+    {
+      title: "Audit my website",
+      description: "Run a full audit of a website and explain the results in plain English, most important fix first.",
+      argsSchema: { host: z.string().describe("Website, e.g. example.com") },
+    },
+    ({ host: h }) =>
+      userText(
+        `Run site_audit on ${h}. Then explain the results for someone who owns the site but isn't a security expert: ` +
+          "start with the overall grade, then go through the fixes in order of importance, and for each one say what the risk is and exactly what to change " +
+          "(the header, DNS record or server setting). Use the detailed tools (tls_inspect, http_headers_audit, email_security, dualstack_check) if a finding needs more detail.",
+      ),
+  );
+
+  server.registerPrompt(
+    "check-email-setup",
+    {
+      title: "Check my email setup",
+      description: "Check a domain's SPF, DMARC and DKIM and write the exact DNS records needed to fix any problems.",
+      argsSchema: {
+        domain: z.string().describe("Mail domain, e.g. example.com"),
+        provider: z.string().optional().describe("Email provider, e.g. Google Workspace or Microsoft 365, to check its DKIM selector"),
+      },
+    },
+    ({ domain, provider }) =>
+      userText(
+        `Run email_security on ${domain}${provider ? ` (the domain uses ${provider}; pass that provider's DKIM selectors)` : ""}. ` +
+          "For every problem, give the exact DNS record to add or change (type, name and value) in a table, and explain what spoofing or deliverability problem it fixes. " +
+          "If DMARC is p=none, give a safe rollout plan towards p=reject.",
+      ),
+  );
+
+  server.registerPrompt(
+    "ipv6-readiness",
+    {
+      title: "IPv6 readiness",
+      description: "Check whether a list of hosts works for IPv6-only users, and summarise what is missing.",
+      argsSchema: { hosts: z.string().describe("Comma-separated hosts, e.g. example.com, api.example.com, cdn.example.com") },
+    },
+    ({ hosts }) =>
+      userText(
+        `Run dualstack_check on each of these hosts: ${hosts}. Summarise them in one table (host, verdict, IPv4, IPv6), ` +
+          "then explain which ones IPv6-only users (common on mobile networks) cannot reach and what to add (AAAA records, listener config, CDN setting).",
+      ),
+  );
+
   return server;
 }

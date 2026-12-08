@@ -11,7 +11,7 @@ import { lookup as dnsLookup } from "node:dns";
 import { isIP, type LookupFunction } from "node:net";
 import { assertPublic, normaliseHost, TargetError, type Config } from "./guard.js";
 
-export type Hop = { url: string; status: number; headers: IncomingHttpHeaders; address?: string; ms: number };
+export type Hop = { url: string; status: number; headers: IncomingHttpHeaders; address?: string; ms: number; body?: string };
 
 export function guardedLookup(cfg: Config): LookupFunction {
   return (hostname, options, callback) => {
@@ -53,15 +53,21 @@ function once(url: URL, cfg: Config, method: string): Promise<Hop> {
         rejectUnauthorized: false,
       },
       (res) => {
+        const address = res.socket?.remoteAddress;
+        const base = { url: url.toString(), status: res.statusCode ?? 0, headers: res.headers, address };
+        // Keep up to 16 KB of plain-text bodies (security.txt); everything else is discarded.
+        const keep = /^text\/plain/i.test(String(res.headers["content-type"] ?? ""));
+        const chunks: Buffer[] = [];
         let read = 0;
         res.on("data", (chunk: Buffer) => {
           read += chunk.length;
+          if (keep && read <= 16 * 1024) chunks.push(chunk);
           if (read > 256 * 1024) res.destroy();
         });
-        res.on("end", () => undefined);
-        res.on("close", () => undefined);
-        resolve({ url: url.toString(), status: res.statusCode ?? 0, headers: res.headers, address: res.socket?.remoteAddress, ms: Math.round(performance.now() - start) });
-        res.resume();
+        const done = () => resolve({ ...base, ms: Math.round(performance.now() - start), body: keep ? Buffer.concat(chunks).toString("utf8") : undefined });
+        res.on("end", done);
+        res.on("close", done);
+        res.on("error", done);
       },
     );
     req.on("timeout", () => req.destroy(new Error(`No response within ${cfg.timeoutMs} ms`)));

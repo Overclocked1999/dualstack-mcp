@@ -117,6 +117,17 @@ export async function headersAudit(input: { url: string }, cfg: Config, fetcher:
   const finalHttps = last.url.startsWith("https:");
   const { findings, score } = auditHeaders(last.headers, finalHttps);
 
+  // HTTP/3 is advertised through Alt-Svc.
+  const altSvc = String(last.headers["alt-svc"] ?? "");
+  findings.push(
+    /\bh3(-\d+)?=/.test(altSvc)
+      ? { header: "HTTP/3", severity: "pass", value: altSvc, message: "Advertised via Alt-Svc." }
+      : { header: "HTTP/3", severity: "info", message: "Not advertised (optional; faster on lossy mobile networks)." },
+  );
+
+  // security.txt (RFC 9116) tells researchers how to report vulnerabilities.
+  findings.push(await securityTxt(last.url, cfg, fetcher));
+
   // Does plain HTTP redirect to HTTPS? Only answerable when the chain started on http://.
   let httpsRedirect: boolean | null = null;
   if (hops[0]!.url.startsWith("http:")) httpsRedirect = hops.some((h) => h.url.startsWith("https:"));
@@ -139,6 +150,23 @@ export async function headersAudit(input: { url: string }, cfg: Config, fetcher:
     grade: grade(s),
     findings,
   };
+}
+
+async function securityTxt(pageUrl: string, cfg: Config, fetcher: (u: string, c: Config) => Promise<Hop[]>): Promise<Finding> {
+  const url = new URL("/.well-known/security.txt", pageUrl).toString();
+  try {
+    const hops = await fetcher(url, cfg);
+    const last = hops[hops.length - 1]!;
+    const type = String(last.headers["content-type"] ?? "");
+    if (last.status === 200 && /text\/plain/i.test(type) && last.body !== undefined && /^contact:/im.test(last.body)) {
+      const expires = /^expires:\s*(.+)$/im.exec(last.body)?.[1];
+      if (expires && Date.parse(expires) < Date.now()) return { header: "security.txt", severity: "warn", message: `Present but expired on ${expires.trim().slice(0, 10)}.` };
+      return { header: "security.txt", severity: "pass", message: "Published, with a contact for vulnerability reports." };
+    }
+  } catch {
+    /* unreachable or refused: treat as absent */
+  }
+  return { header: "security.txt", severity: "info", message: "No /.well-known/security.txt (optional; tells researchers how to report vulnerabilities)." };
 }
 
 const ICON: Record<Severity, string> = { pass: "✅", warn: "⚠️", fail: "❌", info: "ℹ️" };

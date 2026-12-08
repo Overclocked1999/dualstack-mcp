@@ -47,8 +47,12 @@ describe("headersAudit over real connections", () => {
   let https: Awaited<ReturnType<typeof httpsServer>>;
   let http: Awaited<ReturnType<typeof httpServer>>;
   beforeAll(async () => {
-    https = await httpsServer("localhost", (_q, res) => {
-      res.writeHead(200, STRONG);
+    https = await httpsServer("localhost", (q, res) => {
+      if (q.url === "/.well-known/security.txt") {
+        res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
+        return res.end("Contact: mailto:security@example.com\nExpires: 2099-01-01T00:00:00Z\n");
+      }
+      res.writeHead(200, { ...STRONG, "alt-svc": 'h3=":443"; ma=86400' });
       res.end("hi");
     });
     http = await httpServer((_q, res) => {
@@ -67,6 +71,19 @@ describe("headersAudit over real connections", () => {
     expect(r.redirects).toHaveLength(1);
     expect(r.grade).toBe("A+");
     expect(formatHeaders(r)).toContain("Grade A+");
+    expect(r.findings.find((f) => f.header === "HTTP/3")?.severity).toBe("pass");
+    expect(r.findings.find((f) => f.header === "security.txt")?.severity).toBe("pass");
+  });
+
+  it("reports a missing security.txt and no HTTP/3 without penalty", async () => {
+    const plain = await httpServer((_q, res) => {
+      res.writeHead(404, { "content-type": "text/html" });
+      res.end("nope");
+    });
+    const r = await headersAudit({ url: `http://localhost:${plain.port}/` }, LAB);
+    await plain.close();
+    expect(r.findings.find((f) => f.header === "security.txt")?.severity).toBe("info");
+    expect(r.findings.find((f) => f.header === "HTTP/3")?.severity).toBe("info");
   });
 
   it("refuses private targets by default, at connection time", async () => {

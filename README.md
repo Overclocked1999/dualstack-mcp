@@ -28,10 +28,20 @@ It also works as a plain CLI, including in CI pipelines.
 | `site_audit` | Everything below for one host, combined into an overall grade with the top fixes. The best first call. |
 | `dualstack_check` | Resolves A and AAAA records and opens a TCP connection to each address: dual-stack, IPv4-only, IPv6-only or broken IPv6. |
 | `tls_inspect` | Certificate trust, hostname coverage, expiry, chain, key type, TLS version, cipher and ALPN. |
-| `http_headers_audit` | Grades HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, cookie flags, version leaks and the HTTP→HTTPS redirect, A+ to F. |
+| `http_headers_audit` | Grades HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, cookie flags, version leaks and the HTTP→HTTPS redirect, A+ to F. Also reports HTTP/3 and `security.txt`. |
 | `email_security` | MX, SPF (including the 10-lookup limit), DMARC policy and reporting, MTA-STS, TLS-RPT, DKIM and BIMI. |
 | `dns_lookup` | A, AAAA, CNAME, MX, TXT, NS, SOA, CAA, SRV or PTR, via the system resolver, Cloudflare, Google, Quad9 or a server you name. |
 | `port_check` | Up to 25 TCP ports. Flags databases, caches and remote desktop exposed to the internet. |
+
+### Prompts
+
+Clients that support MCP prompts show these as ready-made starting points:
+
+| Prompt | Does |
+|---|---|
+| `audit-site` | Full audit of a website, explained in plain English with the most important fix first |
+| `check-email-setup` | SPF, DMARC and DKIM check, with the exact DNS records to add or change |
+| `ipv6-readiness` | Checks a list of hosts for IPv6-only users and summarises what's missing |
 
 ## Setup
 
@@ -143,8 +153,6 @@ The tests run against real local TCP, HTTP and HTTPS servers (with throwaway tes
 New checks are very welcome, and most are small, self-contained additions to one file in `src/tools/`. See [CONTRIBUTING.md](CONTRIBUTING.md). Ideas on the roadmap:
 
 - DNSSEC validation status
-- HTTP/3 (`Alt-Svc`) and HTTP/2 detection
-- `security.txt` and `robots.txt` checks
 - OCSP stapling and certificate transparency
 - Checking every A/AAAA address in `tls_inspect`, not just the first
 - Streamable HTTP transport for remote use
