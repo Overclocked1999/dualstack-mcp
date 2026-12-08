@@ -36,6 +36,13 @@ jobs:
       - name: npm token missing
         if: env.NPM_TOKEN == ''
         run: echo "::notice::NPM_TOKEN is not set, so this version was not published to npm."
+      - name: Publish to the MCP Registry
+        if: env.NPM_TOKEN != ''
+        continue-on-error: true
+        run: |
+          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
       - name: GitHub release
         run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "See CHANGELOG.md" --verify-tag
         env:

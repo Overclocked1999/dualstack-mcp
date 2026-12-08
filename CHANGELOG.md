@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- Ready for the official MCP Registry: `server.json` and `mcpName`; the release workflow publishes the registry entry after npm
+
 ## 0.3.0
 
 - MCP prompts: `audit-site`, `check-email-setup` and `ipv6-readiness` give clients one-click starting points that use the right tools

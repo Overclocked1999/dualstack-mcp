@@ -1,0 +1,35 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Overclocked1999/dualstack-mcp",
+  "title": "dualstack",
+  "description": "Network and web security diagnostics: site audit, IPv4/IPv6, TLS, security headers, email security, DNS and ports.",
+  "repository": {
+    "url": "https://github.com/Overclocked1999/dualstack-mcp",
+    "source": "github"
+  },
+  "version": "0.3.1",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "dualstack-mcp",
+      "version": "0.3.1",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "DUALSTACK_ALLOW_PRIVATE",
+          "description": "Set to 1 to allow private, loopback and link-local targets",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
+          "name": "DUALSTACK_TIMEOUT_MS",
+          "description": "Network timeout per operation in milliseconds (500-60000, default 5000)",
+          "isRequired": false,
+          "format": "string"
+        }
+      ]
+    }
+  ]
+}

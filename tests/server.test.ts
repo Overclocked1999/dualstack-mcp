@@ -63,3 +63,14 @@ describe("MCP server", () => {
     expect(VERSION).toBe(pkg.version);
   });
 });
+
+describe("registry metadata", () => {
+  it("keeps server.json, package.json and VERSION in step", () => {
+    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+    const srv = JSON.parse(readFileSync(new URL("../server.json", import.meta.url), "utf8"));
+    expect(srv.name).toBe(pkg.mcpName);
+    expect(srv.version).toBe(pkg.version);
+    expect(srv.packages[0].identifier).toBe(pkg.name);
+    expect(srv.packages[0].version).toBe(VERSION);
+  });
+});
