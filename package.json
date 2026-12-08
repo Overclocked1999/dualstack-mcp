@@ -1,0 +1,59 @@
+{
+  "name": "dualstack-mcp",
+  "version": "0.1.0",
+  "description": "Network and web security diagnostics for AI assistants: DNS, IPv4/IPv6 reachability, TLS certificates, security headers and port checks, as an MCP server and a CLI.",
+  "type": "module",
+  "bin": {
+    "dualstack-mcp": "dist/cli.js"
+  },
+  "main": "dist/index.js",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsx src/cli.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "check": "npm run lint && npm run typecheck && npm test",
+    "prepublishOnly": "npm run check && npm run build"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "ipv6",
+    "dns",
+    "tls",
+    "security-headers",
+    "network",
+    "diagnostics",
+    "claude"
+  ],
+  "author": "Overclocked1999",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Overclocked1999/dualstack-mcp.git"
+  },
+  "homepage": "https://github.com/Overclocked1999/dualstack-mcp#readme",
+  "bugs": "https://github.com/Overclocked1999/dualstack-mcp/issues",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.7",
+    "eslint": "^10.16.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  }
+}

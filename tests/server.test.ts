@@ -1,0 +1,57 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { readFileSync } from "node:fs";
+import { createServer } from "../src/server.js";
+import { VERSION } from "../src/version.js";
+import { LAB, PUBLIC_ONLY, tcpServer } from "./helpers.js";
+
+async function connect(cfg = LAB) {
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const server = createServer(cfg);
+  const client = new Client({ name: "test", version: "0" });
+  await Promise.all([server.connect(a), client.connect(b)]);
+  return client;
+}
+
+let open: Awaited<ReturnType<typeof tcpServer>>;
+beforeAll(async () => (open = await tcpServer()));
+afterAll(() => open.close());
+
+describe("MCP server", () => {
+  it("lists every tool as read-only with a description", async () => {
+    const client = await connect();
+    const { tools } = await client.listTools();
+    expect(tools.map((t) => t.name).sort()).toEqual(["dns_lookup", "dualstack_check", "http_headers_audit", "port_check", "tls_inspect"]);
+    for (const t of tools) {
+      expect(t.annotations?.readOnlyHint).toBe(true);
+      expect(t.description!.length).toBeGreaterThan(40);
+    }
+  });
+
+  it("runs a tool end to end and returns text plus structured content", async () => {
+    const client = await connect();
+    const r = await client.callTool({ name: "port_check", arguments: { host: "127.0.0.1", ports: [open.port] } });
+    expect(r.isError).toBeFalsy();
+    expect((r.content as { text: string }[])[0]!.text).toContain("open");
+    expect((r.structuredContent as { results: { state: string }[] }).results[0]!.state).toBe("open");
+  });
+
+  it("returns a readable error result instead of crashing", async () => {
+    const client = await connect(PUBLIC_ONLY);
+    const r = await client.callTool({ name: "tls_inspect", arguments: { host: "127.0.0.1" } });
+    expect(r.isError).toBe(true);
+    expect((r.content as { text: string }[])[0]!.text).toMatch(/Refusing to probe/);
+  });
+
+  it("validates input with the schema", async () => {
+    const client = await connect();
+    const r = await client.callTool({ name: "port_check", arguments: { host: "x", ports: [70000] } }).catch((e: Error) => ({ isError: true, content: [{ text: e.message }] }));
+    expect(r.isError).toBe(true);
+  });
+
+  it("reports the package version", () => {
+    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+    expect(VERSION).toBe(pkg.version);
+  });
+});

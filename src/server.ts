@@ -1,0 +1,100 @@
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+import type { Config } from "./guard.js";
+import { VERSION } from "./version.js";
+import { dnsLookup, formatDns, RECORD_TYPES, RESOLVERS, type ResolverName } from "./tools/dns.js";
+import { dualstackCheck, formatDualstack } from "./tools/dualstack.js";
+import { formatTls, tlsInspect } from "./tools/tls.js";
+import { formatHeaders, headersAudit } from "./tools/headers.js";
+import { formatPorts, MAX_PORTS, portCheck } from "./tools/ports.js";
+
+type ToolResult = { content: { type: "text"; text: string }[]; structuredContent?: Record<string, unknown>; isError?: boolean };
+
+/** Runs a tool body and turns any thrown error into a readable MCP error result. */
+async function run<T extends object>(fn: () => Promise<T>, format: (r: T) => string): Promise<ToolResult> {
+  try {
+    const result = await fn();
+    return { content: [{ type: "text", text: format(result) }], structuredContent: result as Record<string, unknown> };
+  } catch (err) {
+    return { content: [{ type: "text", text: `Error: ${(err as Error).message}` }], isError: true };
+  }
+}
+
+const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true } as const;
+const host = z.string().min(1).max(300).describe("Hostname, IP address or URL, e.g. example.com");
+const port = z.number().int().min(1).max(65535);
+
+export function createServer(cfg: Config): McpServer {
+  const server = new McpServer(
+    { name: "dualstack-mcp", version: VERSION },
+    {
+      instructions:
+        "Network and web security diagnostics. Use dualstack_check for IPv4/IPv6 reachability, dns_lookup for records, tls_inspect for certificates, " +
+        "http_headers_audit for security headers and port_check for a short list of TCP ports. Only public internet hosts are checked unless the user enabled private targets.",
+    },
+  );
+
+  server.registerTool(
+    "dns_lookup",
+    {
+      title: "DNS lookup",
+      description: "Look up DNS records for a domain (A, AAAA, CNAME, MX, TXT, NS, SOA, CAA, SRV), or the PTR record for an IP address. Optionally query a public resolver instead of the system one.",
+      inputSchema: {
+        name: host.describe("Domain name or IP address"),
+        types: z.array(z.enum(RECORD_TYPES)).max(9).optional().describe("Record types to query. Defaults to A, AAAA, CNAME, MX, TXT, NS, CAA."),
+        resolver: z.enum(Object.keys(RESOLVERS) as [ResolverName, ...ResolverName[]]).optional().describe("system (default), cloudflare, google or quad9"),
+      },
+      annotations: { title: "DNS lookup", ...READ_ONLY },
+    },
+    (args) => run(() => dnsLookup(args, cfg), formatDns),
+  );
+
+  server.registerTool(
+    "dualstack_check",
+    {
+      title: "IPv4 / IPv6 reachability",
+      description: "Check whether a host is reachable over both IPv4 and IPv6: resolves A and AAAA records and opens a TCP connection to each address on a port (default 443). Reports dual-stack, IPv4-only, IPv6-only or broken IPv6.",
+      inputSchema: { host, port: port.optional().describe("TCP port, default 443") },
+      annotations: { title: "IPv4 / IPv6 reachability", ...READ_ONLY },
+    },
+    (args) => run(() => dualstackCheck(args, cfg), formatDualstack),
+  );
+
+  server.registerTool(
+    "tls_inspect",
+    {
+      title: "TLS certificate inspection",
+      description: "Inspect a server's TLS certificate and connection: trust, hostname coverage, expiry, issuer, chain, key, protocol, cipher and ALPN. Flags expired, soon-expiring, untrusted or mismatched certificates.",
+      inputSchema: { host, port: port.optional().describe("TCP port, default 443") },
+      annotations: { title: "TLS certificate inspection", ...READ_ONLY },
+    },
+    (args) => run(() => tlsInspect(args, cfg), formatTls),
+  );
+
+  server.registerTool(
+    "http_headers_audit",
+    {
+      title: "Security headers audit",
+      description: "Fetch a URL (following up to 5 redirects) and grade its HTTP security headers A+ to F: HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, cookie flags, version leaks and HTTP→HTTPS redirect.",
+      inputSchema: { url: z.string().min(1).max(2000).describe("URL or hostname; https:// is assumed if no scheme is given. Start with http:// to also test the HTTPS redirect.") },
+      annotations: { title: "Security headers audit", ...READ_ONLY },
+    },
+    (args) => run(() => headersAudit(args, cfg), formatHeaders),
+  );
+
+  server.registerTool(
+    "port_check",
+    {
+      title: "TCP port check",
+      description: `Check whether specific TCP ports accept connections on a host (at most ${MAX_PORTS}). Flags databases, caches and remote-desktop services exposed to the internet. Only check hosts you own or are authorised to test.`,
+      inputSchema: {
+        host,
+        ports: z.array(port).min(1).max(MAX_PORTS).optional().describe("Ports to check. Defaults to 22, 80, 443, 3306, 3389, 5432, 6379, 27017."),
+      },
+      annotations: { title: "TCP port check", ...READ_ONLY },
+    },
+    (args) => run(() => portCheck(args, cfg), formatPorts),
+  );
+
+  return server;
+}
