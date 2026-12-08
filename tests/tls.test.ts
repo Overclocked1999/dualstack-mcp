@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { formatTls, hostnameMatches, tlsInspect } from "../src/tools/tls.js";
+import { compareAddresses, formatTls, hostnameMatches, tlsInspect, type AddressCheck } from "../src/tools/tls.js";
 import { fakeResolve, httpsServer, LAB } from "./helpers.js";
 
 let good: Awaited<ReturnType<typeof httpsServer>>;
@@ -50,5 +50,46 @@ describe("hostnameMatches", () => {
     expect(hostnameMatches("example.com", ["*.example.com"], "")).toBe(false);
     expect(hostnameMatches("a.b.example.com", ["*.example.com"], "")).toBe(false);
     expect(hostnameMatches("EXAMPLE.com", ["example.com"], "")).toBe(true);
+  });
+});
+
+const chk = (address: string, fp: string | null, over: Partial<AddressCheck> = {}): AddressCheck => ({
+  address, family: address.includes(":") ? 6 : 4, fingerprint256: fp, trusted: true, daysRemaining: 60, error: null, ...over,
+});
+
+describe("multiple addresses", () => {
+  it("reports no issues when every address serves the same certificate", () => {
+    expect(compareAddresses([chk("1.1.1.1", "AA"), chk("2606::1", "AA")])).toEqual([]);
+  });
+
+  it("flags an address serving a different, expired or untrusted certificate", () => {
+    const out = compareAddresses([chk("1.1.1.1", "AA"), chk("1.1.1.2", "BB", { trusted: false, daysRemaining: -3 })]).join(" ");
+    expect(out).toMatch(/1\.1\.1\.2 serves a different certificate/);
+    expect(out).toMatch(/untrusted/);
+    expect(out).toMatch(/expired 3 days ago/);
+  });
+
+  it("probes extra addresses, reports unreachable ones and caps the count", async () => {
+    const many = fakeResolve(
+      [
+        { address: "127.0.0.1", family: 4 },
+        { address: "127.0.0.1", family: 4 },
+        { address: "::1", family: 6 },
+        { address: "127.0.0.1", family: 4 },
+        { address: "127.0.0.1", family: 4 },
+      ],
+      "localhost",
+    );
+    const r = await tlsInspect({ host: "localhost", port: good.port }, LAB, many);
+    expect(r.addresses).toHaveLength(4);
+    expect(r.addresses![1]!.fingerprint256).toBe(r.certificate.fingerprint256);
+    expect(r.addresses![2]!.error).toBeTruthy();
+    expect(r.issues.join(" ")).toMatch(/::1 could not be checked/);
+    expect(formatTls(r)).toContain("| Address | Certificate | Status |");
+  });
+
+  it("leaves single-address results unchanged", async () => {
+    const r = await tlsInspect({ host: "localhost", port: good.port }, LAB, local);
+    expect(r.addresses).toBeUndefined();
   });
 });

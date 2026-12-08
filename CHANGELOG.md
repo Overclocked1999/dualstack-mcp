@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `tls_inspect` checks up to 4 resolved addresses (IPv4 and IPv6) and reports any that serve a different, expired or untrusted certificate
+
 ## 0.3.1
 
 - Ready for the official MCP Registry: `server.json` and `mcpName`; the release workflow publishes the registry entry after npm
