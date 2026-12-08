@@ -22,7 +22,7 @@ describe("MCP server", () => {
   it("lists every tool as read-only with a description", async () => {
     const client = await connect();
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(["dns_lookup", "dualstack_check", "http_headers_audit", "port_check", "tls_inspect"]);
+    expect(tools.map((t) => t.name).sort()).toEqual(["dns_lookup", "dualstack_check", "email_security", "http_headers_audit", "port_check", "site_audit", "tls_inspect"]);
     for (const t of tools) {
       expect(t.annotations?.readOnlyHint).toBe(true);
       expect(t.description!.length).toBeGreaterThan(40);

@@ -1,0 +1,22 @@
+name: Bug report
+description: A check gave a wrong result, crashed, or behaved unexpectedly
+labels: [bug]
+body:
+  - type: input
+    id: command
+    attributes:
+      label: Command or tool call
+      placeholder: npx dualstack-mcp tls example.com
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Version, Node.js version, OS and MCP client
+      placeholder: 0.2.0, Node 22, Windows 11, Claude Desktop

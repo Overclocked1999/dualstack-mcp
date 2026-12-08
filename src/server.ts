@@ -2,11 +2,13 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { Config } from "./guard.js";
 import { VERSION } from "./version.js";
-import { dnsLookup, formatDns, RECORD_TYPES, RESOLVERS, type ResolverName } from "./tools/dns.js";
+import { dnsLookup, formatDns, RECORD_TYPES, RESOLVERS } from "./tools/dns.js";
 import { dualstackCheck, formatDualstack } from "./tools/dualstack.js";
 import { formatTls, tlsInspect } from "./tools/tls.js";
 import { formatHeaders, headersAudit } from "./tools/headers.js";
 import { formatPorts, MAX_PORTS, portCheck } from "./tools/ports.js";
+import { emailSecurity, formatEmail } from "./tools/email.js";
+import { formatAudit, siteAudit } from "./tools/audit.js";
 
 type ToolResult = { content: { type: "text"; text: string }[]; structuredContent?: Record<string, unknown>; isError?: boolean };
 
@@ -29,7 +31,7 @@ export function createServer(cfg: Config): McpServer {
     { name: "dualstack-mcp", version: VERSION },
     {
       instructions:
-        "Network and web security diagnostics. Use dualstack_check for IPv4/IPv6 reachability, dns_lookup for records, tls_inspect for certificates, " +
+        "Network and web security diagnostics. For a general 'check my site' request, start with site_audit. Use dualstack_check for IPv4/IPv6 reachability, dns_lookup for records, tls_inspect for certificates, " +
         "http_headers_audit for security headers and port_check for a short list of TCP ports. Only public internet hosts are checked unless the user enabled private targets.",
     },
   );
@@ -42,7 +44,7 @@ export function createServer(cfg: Config): McpServer {
       inputSchema: {
         name: host.describe("Domain name or IP address"),
         types: z.array(z.enum(RECORD_TYPES)).max(9).optional().describe("Record types to query. Defaults to A, AAAA, CNAME, MX, TXT, NS, CAA."),
-        resolver: z.enum(Object.keys(RESOLVERS) as [ResolverName, ...ResolverName[]]).optional().describe("system (default), cloudflare, google or quad9"),
+        resolver: z.string().max(60).optional().describe(`Resolver: ${Object.keys(RESOLVERS).join(", ")} (default system), or a DNS server IP such as 9.9.9.9 or 203.0.113.53:5353`),
       },
       annotations: { title: "DNS lookup", ...READ_ONLY },
     },
@@ -94,6 +96,32 @@ export function createServer(cfg: Config): McpServer {
       annotations: { title: "TCP port check", ...READ_ONLY },
     },
     (args) => run(() => portCheck(args, cfg), formatPorts),
+  );
+
+  server.registerTool(
+    "email_security",
+    {
+      title: "Email security check",
+      description: "Check a domain's email authentication and anti-spoofing setup: MX, SPF (including the 10-lookup limit), DMARC policy and reporting, MTA-STS, TLS-RPT, DKIM keys at common or given selectors, and BIMI. Grades A+ to F with fixes.",
+      inputSchema: {
+        domain: host.describe("Domain, e.g. example.com"),
+        resolver: z.string().max(60).optional().describe("Resolver name or DNS server IP, as for dns_lookup"),
+        dkimSelectors: z.array(z.string().regex(/^[a-z0-9._-]{1,63}$/i)).max(15).optional().describe("DKIM selectors to check, e.g. ['google'] or ['selector1','selector2']. Common ones are tried by default."),
+      },
+      annotations: { title: "Email security check", ...READ_ONLY },
+    },
+    (args) => run(() => emailSecurity(args, cfg), formatEmail),
+  );
+
+  server.registerTool(
+    "site_audit",
+    {
+      title: "Full site audit",
+      description: "One-call health and security audit of a website: IPv4/IPv6 reachability, TLS certificate, security headers (with HTTP→HTTPS redirect), email security of the domain and CAA records. Returns an overall grade and a prioritised list of fixes. Best first tool for 'check my site'.",
+      inputSchema: { host },
+      annotations: { title: "Full site audit", ...READ_ONLY },
+    },
+    (args) => run(() => siteAudit(args, cfg), formatAudit),
   );
 
   return server;

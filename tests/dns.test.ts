@@ -39,3 +39,20 @@ describe("dnsLookup", () => {
     expect(text).toContain("| MX | `10 mx1.example.com` |  |");
   });
 });
+
+import { parseResolver } from "../src/tools/dns.js";
+import { LAB } from "./helpers.js";
+
+describe("parseResolver", () => {
+  it("accepts names, IPs and ports", () => {
+    expect(parseResolver("cloudflare", PUBLIC_ONLY)).toContain("1.1.1.1");
+    expect(parseResolver("system", PUBLIC_ONLY)).toEqual([]);
+    expect(parseResolver("9.9.9.9", PUBLIC_ONLY)).toEqual(["9.9.9.9:53"]);
+    expect(parseResolver("[2620:fe::fe]:853", PUBLIC_ONLY)).toEqual(["[2620:fe::fe]:853"]);
+    expect(parseResolver("127.0.0.1:5353", LAB)).toEqual(["127.0.0.1:5353"]);
+  });
+  it("rejects junk and private resolvers by default", () => {
+    expect(() => parseResolver("evil.example", PUBLIC_ONLY)).toThrow(/Unknown resolver/);
+    expect(() => parseResolver("192.168.1.1", PUBLIC_ONLY)).toThrow(/Refusing/);
+  });
+});

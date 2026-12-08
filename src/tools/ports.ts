@@ -1,4 +1,4 @@
-import { resolveTarget, type Config, type ResolvedTarget } from "../guard.js";
+import { nonPublicReason, resolveTarget, type Config, type ResolvedTarget } from "../guard.js";
 import { pool, tcpConnect, type ConnectResult } from "../net.js";
 
 export const MAX_PORTS = 25;
@@ -35,9 +35,10 @@ export async function portCheck(
     return { port, service: SERVICES[port] ?? null, state, ms: r.ms, risky: r.ok && RISKY.has(port) };
   });
 
+  const exposure = nonPublicReason(addr.address) ? "is open; if this host is reachable from the internet, close it" : "is open to the internet";
   const warnings = results
     .filter((r) => r.risky)
-    .map((r) => `Port ${r.port} (${r.service}) is open to the internet. ${r.port === 3389 || r.port === 5900 ? "Remote desktop services are a top ransomware entry point; put them behind a VPN." : "Databases and caches should only listen on private networks."}`);
+    .map((r) => `Port ${r.port} (${r.service}) ${exposure}. ${r.port === 3389 || r.port === 5900 ? "Remote desktop services are a top ransomware entry point; put them behind a VPN." : "Databases and caches should only listen on private networks."}`);
   return { host: target.host, address: addr.address, results: results.sort((a, b) => a.port - b.port), warnings };
 }
 

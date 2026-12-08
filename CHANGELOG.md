@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0
+
+- New `site_audit` tool: one call runs reachability, TLS, headers, email and CAA checks and returns an overall grade with the top fixes
+- New `email_security` tool: MX, SPF (with the 10-lookup limit), DMARC, MTA-STS, TLS-RPT, DKIM and BIMI
+- CLI: `audit`, `check`, `dns`, `tls`, `headers`, `email` and `ports` commands with coloured tables, `--json`, and `--fail-under` for CI
+- DNS lookups can use a specific server (`9.9.9.9`, `203.0.113.53:5353`), with the same public-address rule
+- A domain that does not exist is reported as an error instead of as missing SPF/DMARC
+- Open-port warnings no longer claim internet exposure for private hosts
+- README with setup for Claude Code, Claude Desktop, Cursor and VS Code, contributing guide, security policy and release workflow
+
 ## 0.1.0
 
 First release.

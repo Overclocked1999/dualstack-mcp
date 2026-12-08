@@ -1,6 +1,6 @@
 import { Resolver } from "node:dns/promises";
 import { isIP } from "node:net";
-import { normaliseHost, type Config } from "../guard.js";
+import { assertPublic, normaliseHost, TargetError, type Config } from "../guard.js";
 
 export const RECORD_TYPES = ["A", "AAAA", "CNAME", "MX", "TXT", "NS", "SOA", "CAA", "SRV"] as const;
 export type RecordType = (typeof RECORD_TYPES)[number];
@@ -12,21 +12,35 @@ export const RESOLVERS = {
   quad9: ["9.9.9.9", "2620:fe::fe"],
 } as const;
 export type ResolverName = keyof typeof RESOLVERS;
+/** A named public resolver, or a specific server as "IP" or "IP:port" / "[IPv6]:port". */
+export type ResolverChoice = ResolverName | (string & {});
+
+export function parseResolver(choice: string, cfg: Config): string[] {
+  if (choice in RESOLVERS) return [...RESOLVERS[choice as ResolverName]];
+  const m = /^\[([0-9a-f:.]+)\](?::(\d+))?$|^([0-9.]+)(?::(\d+))?$|^([0-9a-f:]+)$/i.exec(choice.trim());
+  const ip = m ? (m[1] ?? m[3] ?? m[5])! : "";
+  const port = m ? Number(m[2] ?? m[4] ?? 53) : 0;
+  if (!m || isIP(ip) === 0 || port < 1 || port > 65535) {
+    throw new TargetError(`Unknown resolver "${choice}". Use ${Object.keys(RESOLVERS).join(", ")}, or a server IP such as 1.1.1.1 or 192.0.2.53:5353.`);
+  }
+  assertPublic(choice, [ip], cfg);
+  return [isIP(ip) === 6 ? `[${ip}]:${port}` : `${ip}:${port}`];
+}
 
 /** The subset of node's Resolver we use, so tests can inject a fake. */
 export type DnsApi = Pick<Resolver, "resolve4" | "resolve6" | "resolveCname" | "resolveMx" | "resolveTxt" | "resolveNs" | "resolveSoa" | "resolveCaa" | "resolveSrv" | "reverse">;
 
-export function makeResolver(name: ResolverName, cfg: Config): DnsApi {
+export function makeResolver(choice: ResolverChoice, cfg: Config): DnsApi {
   const r = new Resolver({ timeout: cfg.timeoutMs, tries: 2 });
-  const servers = RESOLVERS[name];
-  if (servers.length) r.setServers([...servers]);
+  const servers = parseResolver(choice, cfg);
+  if (servers.length) r.setServers(servers);
   return r;
 }
 
 export type DnsRecord = { type: string; value: string; ttl?: number; priority?: number };
 export type DnsResult = {
   name: string;
-  resolver: ResolverName;
+  resolver: string;
   records: DnsRecord[];
   missing: string[];
   errors: { type: string; error: string }[];
@@ -63,7 +77,7 @@ async function query(api: DnsApi, name: string, type: RecordType): Promise<DnsRe
 }
 
 export async function dnsLookup(
-  input: { name: string; types?: RecordType[]; resolver?: ResolverName },
+  input: { name: string; types?: RecordType[]; resolver?: ResolverChoice },
   cfg: Config,
   api: DnsApi = makeResolver(input.resolver ?? "system", cfg),
 ): Promise<DnsResult & { ptr?: string[] }> {

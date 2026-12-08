@@ -1,0 +1,15 @@
+name: New check
+description: Suggest a new diagnostic or an improvement to an existing one
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What should it check, and why does it matter?
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How could it be detected?
+      description: DNS records, TLS fields, headers, a well-known URL…

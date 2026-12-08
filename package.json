@@ -1,23 +1,25 @@
 {
   "name": "dualstack-mcp",
-  "version": "0.1.0",
-  "description": "Network and web security diagnostics for AI assistants: DNS, IPv4/IPv6 reachability, TLS certificates, security headers and port checks, as an MCP server and a CLI.",
+  "version": "0.2.0",
+  "description": "Network and web security diagnostics for AI assistants: site audit, IPv4/IPv6 reachability, TLS, security headers, email security (SPF/DMARC/DKIM), DNS and port checks, as an MCP server and a CLI.",
   "type": "module",
   "bin": {
-    "dualstack-mcp": "dist/cli.js"
+    "dualstack-mcp": "dist/bin.js"
   },
   "main": "dist/index.js",
   "files": [
-    "dist",
+    "dist/**/*.js",
+    "dist/**/*.d.ts",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "engines": {
     "node": ">=20"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "dev": "tsx src/cli.ts",
+    "dev": "tsx src/bin.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
@@ -25,15 +27,21 @@
     "prepublishOnly": "npm run check && npm run build"
   },
   "keywords": [
+    "claude",
+    "cli",
+    "diagnostics",
+    "dkim",
+    "dmarc",
+    "dns",
+    "email-security",
+    "ipv6",
     "mcp",
     "model-context-protocol",
-    "ipv6",
-    "dns",
-    "tls",
-    "security-headers",
     "network",
-    "diagnostics",
-    "claude"
+    "security-headers",
+    "site-audit",
+    "spf",
+    "tls"
   ],
   "author": "Overclocked1999",
   "license": "MIT",

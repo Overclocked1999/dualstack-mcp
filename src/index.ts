@@ -6,3 +6,5 @@ export { tlsInspect } from "./tools/tls.js";
 export { auditHeaders, headersAudit, grade } from "./tools/headers.js";
 export { portCheck } from "./tools/ports.js";
 export { VERSION } from "./version.js";
+export { emailSecurity, analyseSpf } from "./tools/email.js";
+export { siteAudit } from "./tools/audit.js";
