@@ -28,7 +28,7 @@ Usage:
 Options:
   --resolver <r>        DNS resolver: system, cloudflare, google, quad9, or an IP[:port]
   --json                Print structured JSON instead of a report
-  --fail-under <score>  Exit with code 2 if the score is below this (audit, headers, email)
+  --fail-under <min>    Exit with code 2 below this score (0-100) or grade (A+..F); audit, headers, email
   --allow-private       Allow private, loopback and link-local targets
   --timeout <ms>        Network timeout per operation (default 5000)
   --no-color            Disable colours
@@ -38,6 +38,18 @@ Options:
 Environment:
   DUALSTACK_ALLOW_PRIVATE=1, DUALSTACK_TIMEOUT_MS=5000  (same as the options above)
 `;
+
+/** Lowest score of each grade, matching grade() in tools/headers.ts. */
+export const GRADE_MIN: Record<string, number> = { "A+": 95, A: 85, B: 70, C: 55, D: 40, E: 25, F: 0 };
+
+/** "--fail-under 70" or "--fail-under B" → minimum score. */
+export function minScore(v: string): number {
+  const g = GRADE_MIN[v.trim().toUpperCase()];
+  if (g !== undefined) return g;
+  const n = Number(v);
+  if (v.trim() === "" || !Number.isFinite(n) || n < 0 || n > 100) throw new Error(`--fail-under must be a score from 0 to 100 or a grade (A+, A, B, C, D, E, F), not "${v}".`);
+  return n;
+}
 
 type Job = { run: (cfg: Config) => Promise<object>; format: (r: never) => string; score?: (r: never) => number };
 
@@ -124,8 +136,7 @@ export async function main(argv: string[], out: NodeJS.WritableStream = process.
 
   if (values["fail-under"] !== undefined) {
     if (!j.score) throw new Error("--fail-under works with audit, headers and email.");
-    const min = Number(values["fail-under"]);
-    if (j.score(result as never) < min) return 2;
+    if (j.score(result as never) < minScore(values["fail-under"])) return 2;
   }
   return 0;
 }

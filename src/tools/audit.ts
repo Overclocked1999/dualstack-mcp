@@ -106,6 +106,14 @@ export async function siteAudit(input: { host: string; resolver?: string }, cfg:
     if (!caa.result.length) fixes.push('CAA: no CAA records, so any certificate authority may issue certificates for this domain. Add e.g. `0 issue "letsencrypt.org"`.');
   } else areas.push({ area: "CAA", score: 80, summary: `lookup failed: ${caa.error}` });
 
+  // Checks that could not run at all explain the score better than any fix, so list them first,
+  // grouped when several failed for the same reason (e.g. the public-address guard).
+  const failed = new Map<string, string[]>();
+  for (const [area, part] of [["IPv4/IPv6", reachability], ["TLS", tls], ["Security headers", headers], ["Email", email]] as const) {
+    if (!part.ok) failed.set(part.error, [...(failed.get(part.error) ?? []), area]);
+  }
+  fixes.unshift(...[...failed].map(([error, names]) => `Could not check ${names.join(", ")}: ${error}`));
+
   const weights: Record<string, number> = { "IPv4/IPv6": 1, TLS: 2, "Security headers": 2, Email: 1.5, CAA: 0.5 };
   const total = areas.reduce((a, x) => a + (weights[x.area] ?? 1), 0);
   const score = Math.round(areas.reduce((a, x) => a + x.score * (weights[x.area] ?? 1), 0) / total);

@@ -45,4 +45,10 @@ describe("siteAudit", () => {
     expect(r.areas.find((a) => a.area === "IPv4/IPv6")).toMatchObject({ score: 90, summary: expect.stringMatching(/untested/) });
     expect(r.fixes).not.toContain("no IPv6 route here");
   });
+
+  it("lists checks that could not run first, grouped by reason", async () => {
+    const refused = async () => { throw new Error("Refusing to probe x (127.0.0.1): loopback address."); };
+    const r = await siteAudit({ host: "example.com" }, PUBLIC_ONLY, { ...goodDeps, dualstack: refused, tls: refused, headers: refused });
+    expect(r.fixes[0]).toBe("Could not check IPv4/IPv6, TLS, Security headers: Refusing to probe x (127.0.0.1): loopback address.");
+  });
 });

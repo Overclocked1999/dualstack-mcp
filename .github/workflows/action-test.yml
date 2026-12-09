@@ -1,0 +1,41 @@
+name: Action
+
+# Runs this repository's own GitHub Action (./action.yml) against real sites,
+# using the CLI built from this commit. Also runs weekly as a live check.
+on:
+  push:
+    branches: [main]
+    paths: ["action.yml", "action/**", "src/**", ".github/workflows/action-test.yml"]
+  pull_request:
+    paths: ["action.yml", "action/**", "src/**"]
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Audit with the action
+        id: audit
+        uses: ./
+        env:
+          DUALSTACK_BIN: ${{ github.workspace }}/dist/bin.js
+        with:
+          targets: |
+            dualstack.work.gd
+            github.com
+      - name: Check the outputs
+        run: |
+          echo "lowest score: ${{ steps.audit.outputs.score }} (${{ steps.audit.outputs.grade }})"
+          test -n "${{ steps.audit.outputs.score }}"

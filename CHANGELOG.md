@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- GitHub Action: `uses: Overclocked1999/dualstack-mcp@v0.5.0` audits one or more sites, writes grades and top fixes to the job summary, sets `score`, `grade` and `results` outputs, and fails below a chosen score or grade
+- `--fail-under` accepts a grade (`--fail-under B`) as well as a score
+- Audit: checks that could not run at all (for example targets refused by the public-address guard) are now listed first in the fixes, grouped by reason, instead of only lowering the score
+
 ## 0.4.1
 
 - Dual-stack check: on machines without IPv6 (Windows hides AAAA records from the system lookup there), AAAA records are now read from DNS directly, and the audit reports IPv6 as untested instead of "no AAAA records"

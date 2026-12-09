@@ -102,13 +102,46 @@ npx dualstack-mcp ports   example.com --ports 22,80,443
 
 Add `--json` for machine-readable output.
 
-### In CI
+### GitHub Action
 
-`--fail-under` exits with code 2 when a score drops below a threshold, so a pipeline can catch a missing header or a weakened DMARC policy before it ships:
+Audit your sites on every push and on a schedule. The step fails if a site drops below the grade you set, and the job summary shows every grade and the top fixes:
 
 ```yaml
-# .github/workflows/site-check.yml
-- run: npx -y dualstack-mcp headers https://example.com --fail-under 85
+# .github/workflows/site-audit.yml
+name: Site audit
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * 1" # every Monday
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: Overclocked1999/dualstack-mcp@v0.5.0
+        with:
+          targets: |
+            example.com
+            www.example.com
+          fail-under: B
+```
+
+| Input | Description |
+|---|---|
+| `targets` | Hostnames or URLs, separated by spaces, commas or new lines. Required. |
+| `fail-under` | Fail below this score (0-100) or grade (`A+` to `F`). Empty: report only. |
+| `version` | dualstack-mcp version from npm. Defaults to the action's tag. |
+| `resolver` | DNS resolver for DNS-based checks: `system`, `cloudflare`, `google`, `quad9` or an IP. |
+| `timeout` | Network timeout per operation, in ms. |
+
+Outputs: `score` and `grade` of the lowest-scoring target, and `results` as JSON.
+
+### Other CI systems
+
+`--fail-under` exits with code 2 when a score drops below a threshold (a number or a grade such as `B`), so any pipeline can catch a missing header or a weakened DMARC policy before it ships:
+
+```yaml
+- run: npx -y dualstack-mcp audit example.com --fail-under B
 - run: npx -y dualstack-mcp email example.com --fail-under 70
 ```
 

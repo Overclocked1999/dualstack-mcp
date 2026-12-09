@@ -1,0 +1,55 @@
+name: dualstack-mcp site audit
+description: Audit websites for IPv4/IPv6 reachability, TLS, security headers, email security and CAA, and fail CI below a grade.
+author: Overclocked1999
+branding:
+  icon: shield
+  color: green
+
+inputs:
+  targets:
+    description: Hostnames or URLs to audit, separated by spaces, commas or new lines.
+    required: true
+  fail-under:
+    description: Fail the step if any target scores below this score (0-100) or grade (A+, A, B, C, D, E, F). Leave empty to only report.
+    required: false
+    default: ""
+  version:
+    description: dualstack-mcp version to run from npm. Defaults to the version of this action's tag, or latest.
+    required: false
+    default: ""
+  resolver:
+    description: DNS resolver for the DNS-based checks (system, cloudflare, google, quad9, or an IP).
+    required: false
+    default: ""
+  timeout:
+    description: Network timeout per operation, in milliseconds (500-60000).
+    required: false
+    default: ""
+
+outputs:
+  score:
+    description: Lowest score among the targets.
+    value: ${{ steps.audit.outputs.score }}
+  grade:
+    description: Grade of the lowest-scoring target.
+    value: ${{ steps.audit.outputs.grade }}
+  results:
+    description: JSON array with target, score, grade and fixes for each target.
+    value: ${{ steps.audit.outputs.results }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - id: audit
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/action/run.mjs"
+      env:
+        INPUT_TARGETS: ${{ inputs.targets }}
+        INPUT_FAIL_UNDER: ${{ inputs.fail-under }}
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_RESOLVER: ${{ inputs.resolver }}
+        INPUT_TIMEOUT: ${{ inputs.timeout }}
+        GITHUB_ACTION_REF: ${{ github.action_ref }}

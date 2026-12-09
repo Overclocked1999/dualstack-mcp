@@ -60,4 +60,13 @@ describe("renderMarkdown", () => {
     const widths = text.split("\n").map(displayWidth);
     expect(new Set(widths).size).toBe(1);
   });
+
+  it("accepts a grade or a score for --fail-under", async () => {
+    const { minScore } = await import("../src/cli.js");
+    expect(minScore("B")).toBe(70);
+    expect(minScore("a+")).toBe(95);
+    expect(minScore("62")).toBe(62);
+    expect(() => minScore("G")).toThrow(/grade/);
+    expect(() => minScore("101")).toThrow(/0 to 100/);
+  });
 });
