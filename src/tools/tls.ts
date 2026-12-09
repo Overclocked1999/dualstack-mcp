@@ -1,6 +1,19 @@
 import { connect, type DetailedPeerCertificate, type TLSSocket } from "node:tls";
 import { isIP } from "node:net";
 import { resolveTarget, type Config, type ResolvedTarget } from "../guard.js";
+import { pool } from "../net.js";
+
+/** Most addresses probed per host, to keep the check quick and polite. */
+export const MAX_ADDRESSES = 4;
+
+export type AddressCheck = {
+  address: string;
+  family: 4 | 6;
+  fingerprint256: string | null;
+  trusted: boolean;
+  daysRemaining: number | null;
+  error: string | null;
+};
 
 export type CertInfo = {
   subject: string;
@@ -29,6 +42,8 @@ export type TlsResult = {
   certificate: CertInfo;
   chain: { subject: string; issuer: string; validTo: string }[];
   handshakeMs: number;
+  /** Per-address results when the host resolves to more than one address. */
+  addresses?: AddressCheck[];
   issues: string[];
 };
 
@@ -71,6 +86,19 @@ export function hostnameMatches(host: string, altNames: string[], subject: strin
   });
 }
 
+/** Compare what each address served and describe anything that differs from the first. */
+export function compareAddresses(checks: AddressCheck[]): string[] {
+  const issues: string[] = [];
+  const base = checks.find((c) => c.fingerprint256);
+  for (const c of checks) {
+    if (c.error) issues.push(`${c.address} could not be checked: ${c.error}.`);
+    else if (base && c.fingerprint256 !== base.fingerprint256) issues.push(`${c.address} serves a different certificate than ${base.address}. Make sure every server behind this name has the same certificate.`);
+    if (!c.error && !c.trusted) issues.push(`${c.address} serves an untrusted certificate.`);
+    if (!c.error && c.daysRemaining !== null && c.daysRemaining < 0) issues.push(`${c.address} serves a certificate that expired ${-c.daysRemaining} days ago.`);
+  }
+  return issues;
+}
+
 export async function tlsInspect(
   input: { host: string; port?: number },
   cfg: Config,
@@ -78,7 +106,26 @@ export async function tlsInspect(
 ): Promise<TlsResult> {
   const port = input.port ?? 443;
   const target = await resolve(input.host, cfg);
-  const addr = target.addresses[0]!;
+  const result = await inspectAddress(target, target.addresses[0]!, port, cfg);
+  if (target.addresses.length > 1) {
+    const probed = target.addresses.slice(0, MAX_ADDRESSES);
+    const [first, ...rest] = probed;
+    const others = await pool(rest, 2, async (a): Promise<AddressCheck> => {
+      try {
+        const r = await inspectAddress(target, a, port, cfg);
+        return { address: a.address, family: a.family, fingerprint256: r.certificate.fingerprint256, trusted: r.trusted, daysRemaining: r.certificate.daysRemaining, error: null };
+      } catch (e) {
+        return { address: a.address, family: a.family, fingerprint256: null, trusted: false, daysRemaining: null, error: (e as Error).message };
+      }
+    });
+    const firstCheck: AddressCheck = { address: first!.address, family: first!.family, fingerprint256: result.certificate.fingerprint256, trusted: result.trusted, daysRemaining: result.certificate.daysRemaining, error: null };
+    result.addresses = [firstCheck, ...others];
+    result.issues.push(...compareAddresses(result.addresses).filter((i) => !i.startsWith(`${first!.address} `)));
+  }
+  return result;
+}
+
+async function inspectAddress(target: ResolvedTarget, addr: ResolvedTarget["addresses"][number], port: number, cfg: Config): Promise<TlsResult> {
   const servername = isIP(target.host) ? undefined : target.host;
 
   const start = performance.now();
@@ -154,6 +201,13 @@ export function formatTls(r: TlsResult): string {
     `| ALPN | ${r.alpn ?? "none"} |`,
     `| Handshake | ${r.handshakeMs} ms via ${r.address} |`,
   ];
+  if (r.addresses && r.addresses.length > 1) {
+    lines.push("", "| Address | Certificate | Status |", "|---|---|---|");
+    for (const a of r.addresses) {
+      const status = a.error ? `⚠️ ${a.error}` : a.trusted && (a.daysRemaining ?? 0) >= 0 ? "ok" : "❌ untrusted or expired";
+      lines.push(`| ${a.address} | ${a.fingerprint256 ? a.fingerprint256.slice(0, 11) + "…" : "n/a"} | ${status} |`);
+    }
+  }
   if (r.chain.length) lines.push("", `Chain: ${[c.subject, ...r.chain.map((x) => x.subject)].join(" → ")}`);
   return lines.join("\n");
 }
