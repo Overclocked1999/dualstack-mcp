@@ -74,3 +74,14 @@ describe("registry metadata", () => {
     expect(srv.packages[0].version).toBe(VERSION);
   });
 });
+
+describe("server.json", () => {
+  it("meets the MCP Registry limits and matches package.json", () => {
+    const server = JSON.parse(readFileSync(new URL("../server.json", import.meta.url), "utf8"));
+    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+    expect(server.description.length).toBeLessThanOrEqual(100);
+    expect(server.name).toBe(pkg.mcpName);
+    expect(server.version).toBe(pkg.version);
+    expect(server.packages[0].version).toBe(pkg.version);
+  });
+});

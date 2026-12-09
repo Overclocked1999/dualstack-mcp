@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.Overclocked1999/dualstack-mcp",
   "title": "dualstack",
-  "description": "Network and web security diagnostics: site audit, IPv4/IPv6, TLS, security headers, email security, DNS and ports.",
+  "description": "Network and web security diagnostics: site audit, IPv4/IPv6, TLS, headers, email, DNS, ports.",
   "repository": {
     "url": "https://github.com/Overclocked1999/dualstack-mcp",
     "source": "github"
