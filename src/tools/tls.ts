@@ -93,8 +93,10 @@ export function compareAddresses(checks: AddressCheck[]): string[] {
   for (const c of checks) {
     if (c.error) issues.push(`${c.address} could not be checked: ${c.error}.`);
     else if (base && c.fingerprint256 !== base.fingerprint256) issues.push(`${c.address} serves a different certificate than ${base.address}. Make sure every server behind this name has the same certificate.`);
-    if (!c.error && !c.trusted) issues.push(`${c.address} serves an untrusted certificate.`);
-    if (!c.error && c.daysRemaining !== null && c.daysRemaining < 0) issues.push(`${c.address} serves a certificate that expired ${-c.daysRemaining} days ago.`);
+    // An address serving the same certificate as the first has the same problems, already reported once.
+    const same = base && c !== base && c.fingerprint256 === base.fingerprint256;
+    if (!c.error && !same && !c.trusted) issues.push(`${c.address} serves an untrusted certificate.`);
+    if (!c.error && !same && c.daysRemaining !== null && c.daysRemaining < 0) issues.push(`${c.address} serves a certificate that expired ${-c.daysRemaining} days ago.`);
   }
   return issues;
 }

@@ -1,6 +1,6 @@
 {
   "name": "dualstack-mcp",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "mcpName": "io.github.Overclocked1999/dualstack-mcp",
   "description": "Network and web security diagnostics for AI assistants: site audit, IPv4/IPv6 reachability, TLS, security headers, email security (SPF/DMARC/DKIM), DNS and port checks, as an MCP server and a CLI.",
   "type": "module",

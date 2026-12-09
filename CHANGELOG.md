@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+- Dual-stack check: on machines without IPv6 (Windows hides AAAA records from the system lookup there), AAAA records are now read from DNS directly, and the audit reports IPv6 as untested instead of "no AAAA records"
+- CAA: records from Node versions that add a `type` field showed as `0 type "CAA"`; the real tag and value are shown again
+- TLS: when every address serves the same bad certificate, the problem is reported once instead of once per address
+
 ## 0.4.0
 
 - `tls_inspect` checks up to 4 resolved addresses (IPv4 and IPv6) and reports any that serve a different, expired or untrusted certificate (#5, thanks @userisaziz)

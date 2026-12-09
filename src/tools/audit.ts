@@ -73,8 +73,13 @@ export async function siteAudit(input: { host: string; resolver?: string }, cfg:
 
   if (reachability.ok) {
     const r = reachability.result;
-    areas.push({ area: "IPv4/IPv6", score: VERDICT_SCORE[r.verdict], summary: r.verdict });
-    if (r.verdict !== "dual-stack") fixes.push(...r.notes);
+    if (r.ipv6Untested) {
+      // Not the site's fault: AAAA is published, the machine running the check just has no IPv6.
+      areas.push({ area: "IPv4/IPv6", score: 90, summary: "AAAA published; IPv6 untested (no IPv6 here)" });
+    } else {
+      areas.push({ area: "IPv4/IPv6", score: VERDICT_SCORE[r.verdict], summary: r.verdict });
+      if (r.verdict !== "dual-stack") fixes.push(...r.notes);
+    }
   } else areas.push({ area: "IPv4/IPv6", score: 0, summary: reachability.error });
 
   if (tls.ok) {

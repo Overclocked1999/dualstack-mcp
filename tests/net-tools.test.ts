@@ -18,6 +18,7 @@ describe("dualstackCheck", () => {
   const ok: Connect = async () => ({ ok: true, ms: 12 });
   const refused: Connect = async () => ({ ok: false, state: "closed", error: "ECONNREFUSED", ms: 3 });
   const noRoute: Connect = async () => ({ ok: false, state: "unreachable", error: "ENETUNREACH", ms: 1 });
+  const none = async () => [] as string[];
   const by6 = (v4: Connect, v6: Connect): Connect => (address, port, t) => (address.includes(":") ? v6 : v4)(address, port, t);
 
   it("reports dual-stack when both families connect", async () => {
@@ -27,7 +28,7 @@ describe("dualstackCheck", () => {
   });
 
   it("reports IPv4-only with advice when there is no AAAA", async () => {
-    const r = await dualstackCheck({ host: "x", port: open.port }, LAB, fakeResolve([{ address: "127.0.0.1", family: 4 }]));
+    const r = await dualstackCheck({ host: "x", port: open.port }, LAB, fakeResolve([{ address: "127.0.0.1", family: 4 }]), undefined, none);
     expect(r.verdict).toBe("ipv4-only");
     expect(r.ipv4[0]!.result.ok).toBe(true);
     expect(r.notes[0]).toMatch(/IPv6-only networks/);
@@ -43,10 +44,26 @@ describe("dualstackCheck", () => {
     const r = await dualstackCheck({ host: "x" }, LAB, both, by6(ok, noRoute));
     expect(r.verdict).toBe("ipv6-broken");
     expect(r.notes[0]).toMatch(/this machine has no IPv6 route/);
+    expect(r.ipv6Untested).toBe(true);
+    expect(formatDualstack(r)).toMatch(/could not be tested from this machine/);
+  });
+
+  it("finds AAAA records the system lookup hid (Windows without IPv6)", async () => {
+    const v4only = fakeResolve([{ address: "192.0.2.10", family: 4 }]);
+    const r = await dualstackCheck({ host: "x" }, LAB, v4only, by6(ok, noRoute), async () => ["2001:db8::10"]);
+    expect(r.ipv6.map((x) => x.address)).toEqual(["2001:db8::10"]);
+    expect(r.verdict).toBe("ipv6-broken");
+    expect(r.ipv6Untested).toBe(true);
+  });
+
+  it("applies the public-address guard to AAAA records found that way", async () => {
+    const strict = { ...LAB, allowPrivate: false };
+    const v4only = async () => ({ host: "x", addresses: [{ address: "8.8.8.8", family: 4 as const }] });
+    await expect(dualstackCheck({ host: "x" }, strict, v4only, ok, async () => ["::1"])).rejects.toThrow(/Refusing to probe/);
   });
 
   it("reports unreachable when nothing connects", async () => {
-    const r = await dualstackCheck({ host: "x", port: shut }, LAB, fakeResolve([{ address: "127.0.0.1", family: 4 }]));
+    const r = await dualstackCheck({ host: "x", port: shut }, LAB, fakeResolve([{ address: "127.0.0.1", family: 4 }]), undefined, none);
     expect(r.verdict).toBe("unreachable");
   });
 });

@@ -68,7 +68,8 @@ async function query(api: DnsApi, name: string, type: RecordType): Promise<DnsRe
     }
     case "CAA":
       return (await api.resolveCaa(name)).map((r) => {
-        const tag = Object.keys(r).find((k) => k !== "critical") ?? "issue";
+        // Some Node versions add `type: "CAA"` to each record; it is not a CAA tag.
+        const tag = Object.keys(r).find((k) => k !== "critical" && k !== "type") ?? "issue";
         return { type, value: `${r.critical ? 128 : 0} ${tag} "${String((r as unknown as Record<string, unknown>)[tag])}"` };
       });
     case "SRV":

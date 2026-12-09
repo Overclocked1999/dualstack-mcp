@@ -1,4 +1,6 @@
-import { resolveTarget, type Config, type ResolvedTarget } from "../guard.js";
+import { isIP } from "node:net";
+import { resolve6 } from "node:dns/promises";
+import { assertPublic, resolveTarget, type Config, type ResolvedTarget } from "../guard.js";
 import { pool, tcpConnect, type ConnectResult } from "../net.js";
 
 export type Verdict = "dual-stack" | "ipv4-only" | "ipv6-only" | "ipv6-broken" | "ipv4-broken" | "unreachable";
@@ -9,8 +11,13 @@ export type DualstackResult = {
   ipv4: { address: string; result: ConnectResult }[];
   ipv6: { address: string; result: ConnectResult }[];
   verdict: Verdict;
+  /** AAAA records exist, but this machine has no IPv6 route, so IPv6 could not be tested. */
+  ipv6Untested: boolean;
   notes: string[];
 };
+
+/** AAAA records straight from DNS. The system lookup can hide them on machines without IPv6 (Windows does). */
+const dnsAaaa = (host: string) => resolve6(host).catch(() => [] as string[]);
 
 const MAX_PER_FAMILY = 4;
 
@@ -19,11 +26,17 @@ export async function dualstackCheck(
   cfg: Config,
   resolve: (h: string, c: Config) => Promise<ResolvedTarget> = resolveTarget,
   connect: typeof tcpConnect = tcpConnect,
+  aaaa: (host: string) => Promise<string[]> = dnsAaaa,
 ): Promise<DualstackResult> {
   const port = input.port ?? 443;
   const target = await resolve(input.host, cfg);
   const v4 = target.addresses.filter((a) => a.family === 4).slice(0, MAX_PER_FAMILY);
-  const v6 = target.addresses.filter((a) => a.family === 6).slice(0, MAX_PER_FAMILY);
+  let v6 = target.addresses.filter((a) => a.family === 6).slice(0, MAX_PER_FAMILY);
+  if (!v6.length && !isIP(target.host)) {
+    const extra = (await aaaa(target.host)).slice(0, MAX_PER_FAMILY);
+    assertPublic(target.host, extra, cfg);
+    v6 = extra.map((address) => ({ address, family: 6 as const }));
+  }
 
   const probe = (list: typeof v4) => pool(list, 4, async (a) => ({ address: a.address, result: await connect(a.address, port, cfg.timeoutMs) }));
   const [ipv4, ipv6] = await Promise.all([probe(v4), probe(v6)]);
@@ -40,8 +53,8 @@ export async function dualstackCheck(
   else if (ok6 && ipv4.length) verdict = "ipv4-broken";
   else verdict = "unreachable";
 
+  const localNoV6 = ipv6.length > 0 && ipv6.every((x) => !x.result.ok && x.result.state === "unreachable");
   if (verdict === "ipv6-broken") {
-    const localNoV6 = ipv6.every((x) => !x.result.ok && x.result.state === "unreachable");
     notes.push(
       localNoV6
         ? "The host publishes AAAA records, but this machine has no IPv6 route, so IPv6 could not be tested from here. Run the check from an IPv6-enabled network to be sure."
@@ -52,7 +65,7 @@ export async function dualstackCheck(
   if (verdict === "ipv6-only") notes.push("No A records: IPv4-only clients cannot reach this host.");
   if (verdict === "unreachable") notes.push(`Nothing accepted a TCP connection on port ${port}.`);
 
-  return { host: target.host, port, ipv4, ipv6, verdict, notes };
+  return { host: target.host, port, ipv4, ipv6, verdict, ipv6Untested: verdict === "ipv6-broken" && localNoV6, notes };
 }
 
 const LABEL: Record<Verdict, string> = {
@@ -70,7 +83,8 @@ function row(family: string, x: { address: string; result: ConnectResult }) {
 }
 
 export function formatDualstack(r: DualstackResult): string {
-  const lines = [`## ${r.host}:${r.port}`, "", `**${LABEL[r.verdict]}**`, "", "| Family | Address | Result | Time |", "|---|---|---|---|"];
+  const label = r.ipv6Untested ? "⚠️ IPv4 works; IPv6 is published but could not be tested from this machine" : LABEL[r.verdict];
+  const lines = [`## ${r.host}:${r.port}`, "", `**${label}**`, "", "| Family | Address | Result | Time |", "|---|---|---|---|"];
   for (const x of r.ipv4) lines.push(row("IPv4", x));
   for (const x of r.ipv6) lines.push(row("IPv6", x));
   if (!r.ipv4.length) lines.push("| IPv4 | — | no A records | |");

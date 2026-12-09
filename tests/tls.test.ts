@@ -62,6 +62,11 @@ describe("multiple addresses", () => {
     expect(compareAddresses([chk("1.1.1.1", "AA"), chk("2606::1", "AA")])).toEqual([]);
   });
 
+  it("reports a shared bad certificate once, not once per address", () => {
+    const bad = { trusted: false };
+    expect(compareAddresses([chk("1.1.1.1", "AA", bad), chk("1.1.1.2", "AA", bad), chk("1.1.1.3", "AA", bad)])).toEqual(["1.1.1.1 serves an untrusted certificate."]);
+  });
+
   it("flags an address serving a different, expired or untrusted certificate", () => {
     const out = compareAddresses([chk("1.1.1.1", "AA"), chk("1.1.1.2", "BB", { trusted: false, daysRemaining: -3 })]).join(" ");
     expect(out).toMatch(/1\.1\.1\.2 serves a different certificate/);

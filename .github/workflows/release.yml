@@ -1,26 +1,27 @@
 name: Release
 
-# On a version tag (v1.2.3): runs the checks, publishes to npm and creates a GitHub release.
-# npm publishing needs the repository secret NPM_TOKEN (an npm automation token);
-# without it the npm step is skipped and only the GitHub release is created.
+# On a version tag (v1.2.3): runs the checks, publishes to npm and the MCP Registry,
+# and creates a GitHub release with that version's CHANGELOG section.
+#
+# npm publishing uses Trusted Publishing (OIDC): no token is stored anywhere.
+# One-time setup on npmjs.com: package dualstack-mcp → Settings → Trusted Publisher →
+# GitHub Actions, owner Overclocked1999, repository dualstack-mcp, workflow release.yml.
 on:
   push:
     tags: ["v*"]
 
 permissions:
   contents: write
-  id-token: write
+  id-token: write # npm Trusted Publishing and MCP Registry login
 
 jobs:
   publish:
     runs-on: ubuntu-latest
-    env:
-      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24 # npm 11.5+ is needed for Trusted Publishing
           registry-url: https://registry.npmjs.org
           cache: npm
       - run: npm ci
@@ -28,22 +29,18 @@ jobs:
         run: test "v$(node -p 'require("./package.json").version')" = "${GITHUB_REF_NAME}"
       - run: npm run check
       - run: npm run build
-      - name: Publish to npm
-        if: env.NPM_TOKEN != ''
-        run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-      - name: npm token missing
-        if: env.NPM_TOKEN == ''
-        run: echo "::notice::NPM_TOKEN is not set, so this version was not published to npm."
+      - name: Publish to npm (Trusted Publishing)
+        run: npm publish --access public
       - name: Publish to the MCP Registry
-        if: env.NPM_TOKEN != ''
         continue-on-error: true
         run: |
           curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
           ./mcp-publisher login github-oidc
           ./mcp-publisher publish
       - name: GitHub release
-        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "See CHANGELOG.md" --verify-tag
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          awk -v v="$v" '$0 == "## " v {on=1; next} /^## / && on {exit} on' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
         env:
           GH_TOKEN: ${{ github.token }}

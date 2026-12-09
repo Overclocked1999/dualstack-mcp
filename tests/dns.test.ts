@@ -12,7 +12,7 @@ const fake: DnsApi = {
   resolveTxt: async () => [["v=spf1 ", "-all"]],
   resolveNs: async () => ["b.iana-servers.net", "a.iana-servers.net"],
   resolveSoa: async () => ({ nsname: "ns.icann.org", hostmaster: "noc.dns.icann.org", serial: 1, refresh: 7200, retry: 3600, expire: 1209600, minttl: 3600 }),
-  resolveCaa: async () => [{ critical: 0, issue: "letsencrypt.org" }],
+  resolveCaa: async () => [{ critical: 0, type: "CAA", issue: "letsencrypt.org" } as never],
   resolveSrv: async () => { throw err("ETIMEOUT"); },
   reverse: async () => ["dns.google"],
 };
