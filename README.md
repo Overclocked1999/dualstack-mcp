@@ -33,6 +33,8 @@ It also works as a plain CLI, including in CI pipelines.
 | `dns_lookup` | A, AAAA, CNAME, MX, TXT, NS, SOA, CAA, SRV or PTR, via the system resolver, Cloudflare, Google, Quad9 or a server you name. |
 | `port_check` | Up to 25 TCP ports. Flags databases, caches and remote desktop exposed to the internet. |
 
+See [docs/examples.md](docs/examples.md) for an example prompt and output for each tool.
+
 ### Prompts
 
 Clients that support MCP prompts show these as ready-made starting points:
