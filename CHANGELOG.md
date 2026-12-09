@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
-- `tls_inspect` checks up to 4 resolved addresses (IPv4 and IPv6) and reports any that serve a different, expired or untrusted certificate
+- `tls_inspect` checks up to 4 resolved addresses (IPv4 and IPv6) and reports any that serve a different, expired or untrusted certificate (#5, thanks @userisaziz)
+- Docs: an example prompt and output for every tool in `docs/examples.md` (#6, thanks @userisaziz)
 
 ## 0.3.1
 
