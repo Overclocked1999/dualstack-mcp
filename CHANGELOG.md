@@ -3,6 +3,7 @@
 ## 0.5.0
 
 - GitHub Action: `uses: Overclocked1999/dualstack-mcp@v0.5.0` audits one or more sites, writes grades and top fixes to the job summary, sets `score`, `grade` and `results` outputs, and fails below a chosen score or grade
+- `probe_status` tool and `probe` command: read live IPv4/IPv6 results from [dualstack-probe](https://github.com/Overclocked1999/dualstack-probe) ESP32 devices on your own network, listed in `DUALSTACK_PROBES` (only those URLs are ever contacted)
 - `--fail-under` accepts a grade (`--fail-under B`) as well as a score
 - Audit: checks that could not run at all (for example targets refused by the public-address guard) are now listed first in the fixes, grouped by reason, instead of only lowering the score
 

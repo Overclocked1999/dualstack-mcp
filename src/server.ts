@@ -9,6 +9,7 @@ import { formatHeaders, headersAudit } from "./tools/headers.js";
 import { formatPorts, MAX_PORTS, portCheck } from "./tools/ports.js";
 import { emailSecurity, formatEmail } from "./tools/email.js";
 import { formatAudit, siteAudit } from "./tools/audit.js";
+import { formatProbes, parseProbes, probeStatus, type Fetcher, type ProbeMap } from "./tools/probe.js";
 
 type ToolResult = { content: { type: "text"; text: string }[]; structuredContent?: Record<string, unknown>; isError?: boolean };
 
@@ -26,7 +27,16 @@ const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: 
 const host = z.string().min(1).max(300).describe("Hostname, IP address or URL, e.g. example.com");
 const port = z.number().int().min(1).max(65535);
 
-export function createServer(cfg: Config): McpServer {
+/** Probes from DUALSTACK_PROBES; a bad value becomes an error the tool reports, not a crash. */
+function probesFromEnv(): ProbeMap | Error {
+  try {
+    return parseProbes(process.env.DUALSTACK_PROBES);
+  } catch (err) {
+    return err as Error;
+  }
+}
+
+export function createServer(cfg: Config, probes: ProbeMap | Error = probesFromEnv(), fetcher?: Fetcher): McpServer {
   const server = new McpServer(
     { name: "dualstack-mcp", version: VERSION },
     {
@@ -123,6 +133,28 @@ export function createServer(cfg: Config): McpServer {
     },
     (args) => run(() => siteAudit(args, cfg), formatAudit),
   );
+
+  // Only offered when the user has configured probes, so other users don't see a tool they can't use.
+  if (probes instanceof Error || probes.size) {
+    const names = probes instanceof Error ? [] : [...probes.keys()];
+    server.registerTool(
+      "probe_status",
+      {
+        title: "Home network probe status",
+        description:
+          "Live IPv4/IPv6 reachability measured from inside the user's own network by their dualstack-probe devices (ESP32). " +
+          "Use it for questions like 'is IPv6 working at home?' or 'can my network reach X over IPv6?'. " +
+          (names.length ? `Configured probes: ${names.join(", ")}.` : ""),
+        inputSchema: { name: z.string().max(32).optional().describe("Probe name; omit to read all configured probes") },
+        annotations: { title: "Home network probe status", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      },
+      (args) =>
+        run(() => {
+          if (probes instanceof Error) throw probes;
+          return probeStatus(args, cfg, probes, fetcher);
+        }, formatProbes),
+    );
+  }
 
   const userText = (text: string) => ({ messages: [{ role: "user" as const, content: { type: "text" as const, text } }] });
 

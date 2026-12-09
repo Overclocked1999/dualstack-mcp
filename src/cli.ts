@@ -11,6 +11,7 @@ import { formatHeaders, headersAudit } from "./tools/headers.js";
 import { formatPorts, portCheck } from "./tools/ports.js";
 import { emailSecurity, formatEmail } from "./tools/email.js";
 import { formatAudit, siteAudit } from "./tools/audit.js";
+import { formatProbes, parseProbes, probeStatus } from "./tools/probe.js";
 
 const HELP = `dualstack-mcp ${VERSION}
 Network and web security diagnostics, as an MCP server and a CLI.
@@ -24,6 +25,7 @@ Usage:
   dualstack-mcp headers <url>           Security headers grade
   dualstack-mcp email   <domain>        SPF, DMARC, DKIM, MTA-STS        [--selector google]
   dualstack-mcp ports   <host>          TCP port check                   [--ports 22,80,443]
+  dualstack-mcp probe   [name]          Read your dualstack-probe devices (needs DUALSTACK_PROBES)
 
 Options:
   --resolver <r>        DNS resolver: system, cloudflare, google, quad9, or an IP[:port]
@@ -37,6 +39,7 @@ Options:
 
 Environment:
   DUALSTACK_ALLOW_PRIVATE=1, DUALSTACK_TIMEOUT_MS=5000  (same as the options above)
+  DUALSTACK_PROBES=home=http://homelab-probe.local     dualstack-probe devices for "probe"
 `;
 
 /** Lowest score of each grade, matching grade() in tools/headers.ts. */
@@ -126,6 +129,13 @@ export async function main(argv: string[], out: NodeJS.WritableStream = process.
   }
 
   const [cmd, target] = positionals as [string, string | undefined];
+  if (cmd === "probe") {
+    const result = await probeStatus({ name: target }, cfg, parseProbes(process.env.DUALSTACK_PROBES));
+    const tty = "isTTY" in out && !!(out as NodeJS.WriteStream).isTTY;
+    const color = !values["no-color"] && !values.json && !process.env.NO_COLOR && (tty || !!process.env.FORCE_COLOR);
+    out.write(values.json ? `${JSON.stringify(result, null, 2)}\n` : `\n${renderMarkdown(formatProbes(result), { color, width: Math.min(110, (out as NodeJS.WriteStream).columns || 100) })}\n\n`);
+    return result.probes.every((p) => p.ok) ? 0 : 1;
+  }
   if (!target) throw new Error(`"${cmd}" needs a target, e.g. dualstack-mcp ${cmd} example.com`);
   const j = job(cmd, target, values);
   const result = await j.run(cfg);

@@ -145,6 +145,16 @@ Outputs: `score` and `grade` of the lowest-scoring target, and `results` as JSON
 - run: npx -y dualstack-mcp email example.com --fail-under 70
 ```
 
+## Home network probes
+
+[dualstack-probe](https://github.com/Overclocked1999/dualstack-probe) is ESP32 firmware that checks IPv4/IPv6 reachability from **inside** your own network, every minute. Point dualstack-mcp at your probes and your assistant can answer *"is IPv6 working at home right now?"*:
+
+```json
+"env": { "DUALSTACK_PROBES": "home=http://homelab-probe.local,office=http://10.0.0.20" }
+```
+
+This adds a `probe_status` tool, and `dualstack-mcp probe [name]` on the command line. Probes live on your LAN, so this tool is the one exception to the public-address rule, and only for the exact URLs you list: the assistant picks a probe by name and can't supply an address. Redirects are not followed and answers must be a valid probe status document.
+
 ## Screenshots
 
 The screenshots below were captured against local demo servers and a demo DNS zone (`acme.test`), so they show every kind of finding without pointing at anyone's real site.
