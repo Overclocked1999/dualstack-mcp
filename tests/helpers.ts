@@ -17,8 +17,19 @@ export async function listen<T extends HttpServer | NetServer>(server: T): Promi
 }
 
 export const httpServer = (h: (req: IncomingMessage, res: ServerResponse) => void) => listen(createHttpServer(h));
-export const httpsServer = (cert: "localhost" | "expired", h: (req: IncomingMessage, res: ServerResponse) => void) =>
-  listen(createHttpsServer({ key: fixture(`${cert}.key`), cert: fixture(`${cert}.crt`), ALPNProtocols: ["h2", "http/1.1"] }, h));
+export const httpsServer = (
+  cert: "localhost" | "expired",
+  h: (req: IncomingMessage, res: ServerResponse) => void,
+  options: { stapleOcsp?: boolean } = {},
+) => {
+  const server = createHttpsServer({ key: fixture(`${cert}.key`), cert: fixture(`${cert}.crt`), ALPNProtocols: ["h2", "http/1.1"] }, h);
+  if (options.stapleOcsp) {
+    server.on("OCSPRequest", (_certificate, _issuer, callback) => {
+      callback(null, Buffer.from("dummy OCSP response"));
+    });
+  }
+  return listen(server);
+};
 export const tcpServer = () => listen(createNetServer((s) => s.end()));
 
 /** A resolver that maps any name to fixed addresses, for tools that take one. */
