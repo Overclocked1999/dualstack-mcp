@@ -3,7 +3,7 @@
 **Network and web security diagnostics for AI assistants.** Ask Claude, Cursor or any MCP client to *"check my site"* and get real answers about IPv4/IPv6 reachability, TLS certificates, security headers, email authentication, DNS and open ports, with a grade and a prioritised list of fixes.
 
 It also works as a plain CLI, including in CI pipelines.
-
+[![M8ven Score](https://m8ven.ai/badge/mcp/overclocked1999-dualstack-mcp-kgjh3u?v=42bb0d8192c7128c29e002a5089b6f57)](https://m8ven.ai/mcp/overclocked1999-dualstack-mcp-kgjh3u?s=readme)
 [![CI](https://github.com/Overclocked1999/dualstack-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/Overclocked1999/dualstack-mcp/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/dualstack-mcp.svg)](https://www.npmjs.com/package/dualstack-mcp)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
