@@ -1,4 +1,4 @@
-import { connect, type DetailedPeerCertificate, type TLSSocket } from "node:tls";
+import { connect, type ConnectionOptions, type DetailedPeerCertificate, type TLSSocket } from "node:tls";
 import { isIP } from "node:net";
 import { resolveTarget, type Config, type ResolvedTarget } from "../guard.js";
 import { pool } from "../net.js";
@@ -42,6 +42,8 @@ export type TlsResult = {
   certificate: CertInfo;
   chain: { subject: string; issuer: string; validTo: string }[];
   handshakeMs: number;
+  /** Whether the server supplied an OCSP response during the TLS handshake. */
+  ocspStapled: boolean;
   /** Per-address results when the host resolves to more than one address. */
   addresses?: AddressCheck[];
   issues: string[];
@@ -131,14 +133,22 @@ async function inspectAddress(target: ResolvedTarget, addr: ResolvedTarget["addr
   const servername = isIP(target.host) ? undefined : target.host;
 
   const start = performance.now();
+  let ocspResponse: Buffer | null = null;
   const socket = await new Promise<TLSSocket>((resolvePromise, reject) => {
-    const s = connect({
+    // Node.js supports requestOCSP at runtime, but the installed @types/node
+    // ConnectionOptions definition does not currently expose this option.
+    const options: ConnectionOptions & { requestOCSP: boolean } = {
       host: addr.address,
       port,
       servername,
       rejectUnauthorized: false,
+      requestOCSP: true,
       ALPNProtocols: ["h2", "http/1.1"],
       timeout: cfg.timeoutMs,
+    };
+    const s = connect(options);
+    s.on("OCSPResponse", (response) => {
+      ocspResponse = response;
     });
     s.once("secureConnect", () => resolvePromise(s));
     s.once("timeout", () => {
@@ -177,7 +187,7 @@ async function inspectAddress(target: ResolvedTarget, addr: ResolvedTarget["addr
     if (protocol && /^TLSv1(\.1)?$/.test(protocol)) issues.push(`${protocol} is deprecated. Enable TLS 1.2 and 1.3 only.`);
     if (certificate.keyType === "RSA" && (certificate.keyBits ?? 0) < 2048) issues.push(`RSA key is only ${certificate.keyBits} bits.`);
 
-    return { host: target.host, address: addr.address, port, protocol, cipher, alpn: socket.alpnProtocol || null, trusted, trustError, hostnameMatches: matches, certificate, chain, handshakeMs, issues };
+    return { host: target.host, address: addr.address, port, protocol, cipher, alpn: socket.alpnProtocol || null, trusted, trustError, hostnameMatches: matches, certificate, chain, handshakeMs, ocspStapled: ocspResponse !== null, issues };
   } finally {
     socket.destroy();
   }
@@ -192,6 +202,8 @@ export function formatTls(r: TlsResult): string {
     ok ? "**✅ Certificate valid and trusted**" : "**❌ Problems found**",
     ...(ok ? [] : ["", ...r.issues.map((i) => `- ${i}`)]),
     "",
+    `ℹ️ ${r.ocspStapled ? "OCSP response stapled." : "OCSP response not stapled."}`,
+    "",
     "| | |",
     "|---|---|",
     `| Subject | ${c.subject} |`,
@@ -201,6 +213,7 @@ export function formatTls(r: TlsResult): string {
     `| Key | ${c.keyType ?? "unknown"}${c.keyBits ? ` ${c.keyBits}-bit` : ""} |`,
     `| Protocol | ${r.protocol ?? "?"} · ${r.cipher ?? "?"} |`,
     `| ALPN | ${r.alpn ?? "none"} |`,
+    `| OCSP stapling | ${r.ocspStapled ? "OCSP response stapled" : "OCSP response not stapled"} |`,
     `| Handshake | ${r.handshakeMs} ms via ${r.address} |`,
   ];
   if (r.addresses && r.addresses.length > 1) {

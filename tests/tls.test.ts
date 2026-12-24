@@ -4,13 +4,16 @@ import { fakeResolve, httpsServer, LAB } from "./helpers.js";
 
 let good: Awaited<ReturnType<typeof httpsServer>>;
 let expired: Awaited<ReturnType<typeof httpsServer>>;
+let stapled: Awaited<ReturnType<typeof httpsServer>>;
 beforeAll(async () => {
   good = await httpsServer("localhost", (_q, s) => s.end("ok"));
   expired = await httpsServer("expired", (_q, s) => s.end("ok"));
+  stapled = await httpsServer("localhost", (_q, s) => s.end("ok"), { stapleOcsp: true });
 });
 afterAll(async () => {
   await good.close();
   await expired.close();
+  await stapled.close();
 });
 
 const local = fakeResolve([{ address: "127.0.0.1", family: 4 }], "localhost");
@@ -27,6 +30,21 @@ describe("tlsInspect", () => {
     expect(r.trusted).toBe(false);
     expect(r.issues.join(" ")).toMatch(/not trusted/);
     expect(formatTls(r)).toContain("| Subject | localhost |");
+  });
+
+  it("reports when the server staples an OCSP response", async () => {
+    const r = await tlsInspect({ host: "localhost", port: stapled.port }, LAB, local);
+    expect(r.ocspStapled).toBe(true);
+    expect(formatTls(r)).toContain("| OCSP stapling | OCSP response stapled |");
+    expect(formatTls(r)).toContain("ℹ️ OCSP response stapled.");
+  });
+
+  it("reports when the server does not staple an OCSP response", async () => {
+    const r = await tlsInspect({ host: "localhost", port: good.port }, LAB, local);
+    expect(r.ocspStapled).toBe(false);
+    expect(formatTls(r)).toContain("| OCSP stapling | OCSP response not stapled |");
+    expect(formatTls(r)).toContain("ℹ️ OCSP response not stapled.");
+    expect(r.issues.join(" ")).not.toMatch(/OCSP/);
   });
 
   it("flags expired certificates and hostname mismatches", async () => {
